@@ -14,11 +14,11 @@ AddTarProject("saigolibs"
 	"lib"
 	"https://storage.googleapis.com/nativeclient-once/object/libs_support_saigo_x86_64_3069b07460fdace69c3ba395ad8b5f1a32f6ceaa.tgz"
 )
-AddTarProject("saigolibs"
-	"x86_64-newlib"
-	"x86_64-nacl"
-	"https://storage.googleapis.com/nativeclient-once/object/newlib_saigo_x86_64_d4cfa2a5a4b3758d5ead0dfb709816f9c2ed68f2.tgz"
-)
+# AddTarProject("saigolibs"
+# 	"x86_64-newlib"
+# 	"x86_64-nacl"
+# 	"https://storage.googleapis.com/nativeclient-once/object/newlib_saigo_x86_64_d4cfa2a5a4b3758d5ead0dfb709816f9c2ed68f2.tgz"
+# )
 AddTarProject("saigolibs"
 	"i686-core"
 	"x86_64-nacl"

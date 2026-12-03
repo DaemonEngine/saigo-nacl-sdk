@@ -95,6 +95,12 @@ AddGitProject("nacl"
 	"ae29840014b5c08c7733ee9257741d421723255a"
 )
 
+AddGitProject("newlib"
+	"newlib"
+	"https://chromium.googlesource.com/native_client/nacl-newlib.git"
+	74e90df35c103a89cda36a2029cad7994190c212
+)
+
 AddBuildTargetOption("binutils")
 
 include(saigolibs-tarballs.cmake)
@@ -735,11 +741,17 @@ if (BUILD_NACL AND BUILD_NACL_INCLUDE)
 		endforeach()
 	endforeach()
 
-	ExternalProject_Add(nacl-include
+	ExternalProject_Add(nacl-checkout
 		${EP_OPTIONS_NACL}
 		CONFIGURE_COMMAND echo
 		BUILD_COMMAND echo
-		INSTALL_COMMAND ${include_command}
+		INSTALL_COMMAND echo
+	)
+
+	add_custom_target(nacl-include
+		ALL
+		COMMAND ${include_command}
+		DEPENDS nacl-checkout
 	)
 endif()
 
@@ -777,6 +789,123 @@ if (BUILD_SAIGOLIBS)
 	add_dependencies(saigolibs-aliases saigolibs-arm-core-alias)
 	add_dependencies(saigolibs-aliases saigolibs-arm-libcxx-alias)
 endif()
+
+# needed if cross-compiling
+set(SAIGO_DIR "" CACHE PATH "Path for Saigo compilers + binutils. If empty, use from this build")
+
+# creates 2nd copy of source tree with additional files
+ExternalProject_Add(newlib-import-headers
+	${EP_OPTIONS_NEWLIB}
+	CONFIGURE_COMMAND echo
+	BUILD_COMMAND
+		sh -c "cp -R '${SOURCE_DIR_NEWLIB}'/* ."
+		&& python3 "${SOURCE_DIR_NACL}/src/trusted/service_runtime/export_header.py"
+			"${SOURCE_DIR_NACL}/src/trusted/service_runtime/include/"
+			"newlib/libc/sys/nacl/"
+		&& mkdir -p newlib/libc/include
+		&& cp
+			"${SOURCE_DIR_NACL}/src/untrusted/pthread/pthread.h"
+			"${SOURCE_DIR_NACL}/src/untrusted/pthread/semaphore.h"
+			"newlib/libc/include/"
+	INSTALL_COMMAND echo
+	DEPENDS nacl-checkout
+)
+
+if (SAIGO_DIR)
+	set(SAIGO_BIN "${SAIGO_DIR}/bin")
+else()
+	set(SAIGO_BIN "${CMAKE_INSTALL_PREFIX}/bin")
+endif()
+
+set(newlib_build "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-import-headers/build_amd64")
+file(MAKE_DIRECTORY "${newlib_build}/staging")
+
+add_custom_target(setjmp-amd64
+	COMMAND
+		"${SAIGO_BIN}/x86_64-nacl-clang"
+		-O2
+		-fintegrated-as
+		-c
+		"${SOURCE_DIR_NACL}/pnacl/support/setjmp_x86_64.S"
+		-o "${newlib_build}/staging/lib_a-setjmp.o"
+	DEPENDS
+		nacl-checkout
+)
+
+file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib")
+add_custom_target(libcscript-amd64
+	COMMAND
+		PYTHONPATH=/unv/nacl/toolchain_build/
+		python3 -c "from pnacl_targetlibs import NewlibLibcScript as S; print(S('x86_64', 'elf64'),end='')"
+		> "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib/libc.a"
+	VERBATIM
+	DEPENDS
+		nacl-checkout
+)
+
+add_custom_target(randomh-amd64
+	COMMAND
+		mkdir -p "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl"
+		&& cp
+			"${SOURCE_DIR_NACL}/src/untrusted/nacl/nacl_random.h"
+			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl/"
+	DEPENDS
+		nacl-checkout
+)
+
+# Beware: if readelf is not available there will be a silent failure here resulting in "no":
+#   checking for .preinit_array/.init_array/.fini_array support... no
+add_custom_target(newlib-amd64-main
+	COMMAND
+		../configure
+			"CC_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang"
+			"CXX_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang++"
+			"AR_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-ar"
+			"NM_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-nm"
+			"RANLIB_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-ranlib"
+			"READELF_FOR_TARGET=${SAIGO_BIN}/nacl-readelf"
+			"AS_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-as"
+			"CFLAGS_FOR_TARGET=-g -O2 -ffunction-sections -fdata-sections -integrated-as -std=gnu89"
+			--prefix=
+			--disable-newlib-supplied-syscalls
+			--disable-texinfo --disable-libgloss
+			--enable-newlib-iconv
+			"--enable-newlib-iconv-from-encodings=UTF-8,UTF-16LE,UCS-4LE,UTF-16,UCS-4"
+			"--enable-newlib-iconv-to-encodings=UTF-8,UTF-16LE,UCS-4LE,UTF-16,UCS-4"
+			--enable-newlib-io-long-long
+			--enable-newlib-io-long-double
+			--enable-newlib-io-c99-formats
+			--enable-newlib-mb
+			--target=le32-nacl
+		&& $(MAKE)
+		&& $(MAKE) DESTDIR="${newlib_build}/staging" install
+		&& mv
+			"staging/le32-nacl/lib/libc.a"
+			"staging/le32-nacl/lib/libcrt_common.a"
+		&& "${SAIGO_BIN}/x86_64-nacl-ar" r staging/le32-nacl/lib/libcrt_common.a staging/lib_a-setjmp.o
+		&& mkdir -p "${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
+		&& cp -R
+			staging/le32-nacl/include/
+			staging/le32-nacl/lib/
+			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
+
+	WORKING_DIRECTORY "${newlib_build}"
+	DEPENDS
+		newlib-import-headers
+		setjmp-amd64
+)
+
+if (NOT SAIGO_DIR)
+	add_dependencies(setjmp-amd64 clang)
+	add_dependencies(newlib-amd64-main clang binutils-x86-aliases)
+endif()
+
+# corresponds to newlib_saigo_x86_64 tarball
+add_custom_target(newlib-amd64 ALL DEPENDS
+	newlib-amd64-main
+	randomh-amd64
+	libcscript-amd64
+)
 
 # This intentionally do not delete `${CMAKE_INSTALL_PREFIX}` but the
 # unmodified `${CMAKE_CURRENT_BINARY_DIR}/install` default value we set
