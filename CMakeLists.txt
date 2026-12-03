@@ -360,15 +360,12 @@ if (BUILD_CLANG)
 endif()
 
 if (BUILD_BINUTILS)
-	foreach(binutilsArchName IN ITEMS "x86" "arm")
-		add_dependencies(binutils binutils-${binutilsArchName})
-
-		string(TOUPPER "${binutilsArchName}" binutilsArchSlug)
-
-		if (BUILD_BINUTILS_${binutilsArchSlug})
-			list(APPEND binutilsArchNames "${binutilsArchName}")
-		endif()
-	endforeach()
+	if (BUILD_BINUTILS_X86)
+		list(APPEND binutilsArchNames "x86")
+	endif()
+	if (BUILD_BINUTILS_ARM)
+		list(APPEND binutilsArchNames "arm")
+	endif()
 
 	if (NOT "${binutilsArchNames}" STREQUAL "")
 		list(APPEND BINUTILS_C_FLAGS ${EP_C_FLAGS})
@@ -387,6 +384,7 @@ if (BUILD_BINUTILS)
 	endif()
 
 	foreach(binutilsArchName IN LISTS binutilsArchNames)
+		add_dependencies(binutils "binutils-${binutilsArchName}")
 		string(TOUPPER "${binutilsArchName}" binutilsArchSlug)
 
 		set(binutilsArchName_x86 "x86_64")
