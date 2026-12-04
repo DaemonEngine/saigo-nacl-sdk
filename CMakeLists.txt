@@ -998,15 +998,25 @@ ExternalProject_Add(libgcc-eh-amd64
 		${HOST_BINUTILS_X86}
 )
 
-add_custom_target(crt-beginend-amd64
-	COMMAND
+ExternalProject_Add(crt-beginend-amd64
+	DOWNLOAD_COMMAND
+		${CMAKE_COMMAND} -E true
+	CONFIGURE_COMMAND
+		${CMAKE_COMMAND} -E true
+	BUILD_COMMAND
 		"${SAIGO_BIN}/x86_64-nacl-clang" -O2 -c
-		"${SOURCE_DIR_NACL}/pnacl/support/clang_direct/crtbegin.c"
-		-o "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtbeginT.o"
-	COMMAND
-		"${SAIGO_BIN}/x86_64-nacl-clang" -O2 -c
-		"${SOURCE_DIR_NACL}/pnacl/support/crtend.c"
-		-o "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtend.o"
+			"${SOURCE_DIR_NACL}/pnacl/support/clang_direct/crtbegin.c"
+			-o "crtbeginT.o"
+		&& "${SAIGO_BIN}/x86_64-nacl-clang" -O2 -c
+			"${SOURCE_DIR_NACL}/pnacl/support/crtend.c"
+			-o "crtend.o"
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E copy_if_different
+			"crtbeginT.o"
+			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtbeginT.o"
+		&& ${CMAKE_COMMAND} -E copy_if_different
+			"crtend.o"
+			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtend.o"
 	DEPENDS
 		nacl-checkout
 		${HOST_SAIGO}
