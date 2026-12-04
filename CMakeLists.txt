@@ -1147,6 +1147,8 @@ add_custom_target(saigolibs-amd64 DEPENDS
 	sdklibs-amd64
 )
 
+# To remove when saigolibs-x86_64-core-binaries mentions get removed.
+add_custom_target(saigolibs-x86_64-core-binaries DEPENDS newlib-amd64 support-amd64 sdklibs-amd64)
 
 # This intentionally do not delete `${CMAKE_INSTALL_PREFIX}` but the
 # unmodified `${CMAKE_CURRENT_BINARY_DIR}/install` default value we set
