@@ -885,12 +885,18 @@ ExternalProject_Add(libcscript-amd64
 		nacl-checkout
 )
 
-add_custom_target(randomh-amd64
-	COMMAND
-		mkdir -p "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl"
-		&& cp
+ExternalProject_Add(randomh-amd64
+	DOWNLOAD_COMMAND
+		${CMAKE_COMMAND} -E true
+	CONFIGURE_COMMAND
+		${CMAKE_COMMAND} -E true
+	BUILD_COMMAND
+		${CMAKE_COMMAND} -E true
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E make_directory "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl"
+		&& ${CMAKE_COMMAND} -E copy_if_different
 			"${SOURCE_DIR_NACL}/src/untrusted/nacl/nacl_random.h"
-			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl/"
+			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl/nacl_random.h"
 	DEPENDS
 		nacl-checkout
 )
