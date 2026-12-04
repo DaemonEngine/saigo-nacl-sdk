@@ -108,10 +108,11 @@ AddGitProject("compiler-rt"
 )
 
 AddBuildTargetOption("binutils")
+AddBuildTargetOption("libcxx")
 
 include(saigolibs-tarballs.cmake)
 
-if (BUILD_CLANG)
+if (BUILD_CLANG OR BUILD_LIBCXX)
 	ExternalProject_Add(clang-sources
 		${EP_OPTIONS_CLANG}
 		CONFIGURE_COMMAND ${CMAKE_COMMAND} -E true
@@ -986,14 +987,38 @@ add_custom_target(support-amd64 DEPENDS
 	libgcc-eh-amd64
 )
 
-set(flagspam "-g -O2 -ffunction-sections -fdata-sections -integrated-as -DHAS_THREAD_LOCAL=1 -D__ARM_DWARF_EH__ -D_NEWLIB_VERSION=\"2.1.0\" -D_LIBCPP_HAS_THREAD_API_PTHREAD -D_POSIX_TIMERS=1")
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/libcxx-amd64")
-# corresponds to libcxx_saigo_x86_64 tarball
-add_custom_target(libcxx-amd64
-	COMMAND
-		cmake
-			-G "Unix Makefiles"
-			"${SOURCE_DIR_CLANG}/runtimes"
+if (BUILD_LIBCXX)
+	add_custom_target(libcxx-binaries ALL)
+
+	add_dependencies(libcxx libcxx-binaries)
+
+	set(LIBCXX_CFLAGS
+		-g
+		-O2
+		-ffunction-sections
+		-fdata-sections
+		-integrated-as
+		-DHAS_THREAD_LOCAL=1
+		-D__ARM_DWARF_EH__
+		"-D_NEWLIB_VERSION=\"2.1.0\""
+		-D_LIBCPP_HAS_THREAD_API_PTHREAD
+		-D_POSIX_TIMERS=1
+	)
+
+	ListToString(LIBCXX_CFLAGS)
+
+	file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/libcxx-amd64")
+
+	# corresponds to libcxx_saigo_x86_64 tarball
+	ExternalProject_Add(libcxx-amd64-binaries
+		DEPENDS
+			clang-sources
+			newlib-amd64
+			support-amd64
+		SOURCE_DIR ${SOURCE_DIR_CLANG}
+		SOURCE_SUBDIR runtimes
+		CMAKE_GENERATOR "Unix Makefiles"
+		CMAKE_ARGS
 			-DCMAKE_C_COMPILER_WORKS=1
 			-DCMAKE_CXX_COMPILER_WORKS=1
 			"-DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
@@ -1019,20 +1044,18 @@ add_custom_target(libcxx-amd64
 			-DLIBCXXABI_ENABLE_SHARED=0
 			-DLIBCXXABI_USE_LLVM_UNWINDER=OFF
 			-DCMAKE_POSITION_INDEPENDENT_CODE=OFF
-			"-DCMAKE_C_FLAGS=${flagspam}"
-			"-DCMAKE_CXX_FLAGS=${flagspam}"
-	COMMAND
-		$(MAKE) cxx cxxabi
-	COMMAND
-		$(MAKE) install-cxx install-cxxabi install-cxx-headers
-	VERBATIM
-	WORKING_DIRECTORY
-		"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/libcxx-amd64"
-	DEPENDS
-		clang # FIXME: llvm-checkout
-		newlib-amd64
-		support-amd64
-)
+			"-DCMAKE_C_FLAGS=${LIBCXX_CFLAGS_STRING}"
+			"-DCMAKE_CXX_FLAGS=${LIBCXX_CFLAGS_STRING}"
+		DOWNLOAD_COMMAND
+			${CMAKE_COMMAND} -E true
+		BUILD_COMMAND
+			$(MAKE) cxx cxxabi
+		INSTALL_COMMAND
+			$(MAKE) install-cxx install-cxxabi install-cxx-headers
+	)
+
+	add_dependencies(libcxx-binaries libcxx-amd64-binaries)
+endif()
 
 set(SCONS_ENV_PATH "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/scons-venv")
 add_custom_target(host-scons
@@ -1069,7 +1092,7 @@ add_custom_target(sdklibs-amd64
 add_custom_target(saigolibs-amd64 DEPENDS
 	newlib-amd64
 	support-amd64
-	libcxx-amd64
+	libcxx-amd64-binaries
 	sdklibs-amd64
 )
 
