@@ -1106,9 +1106,14 @@ add_custom_target(host-scons
 )
 
 # Equivalent to core_sdk_libs_saigo_x86_64 tarball
-add_custom_target(sdklibs-amd64
-	COMMAND
-		"${SCONS_ENV_PATH}/bin/scons"
+ExternalProject_Add(sdklibs-amd64
+	DOWNLOAD_COMMAND
+		${CMAKE_COMMAND} -E true
+	CONFIGURE_COMMAND
+		${CMAKE_COMMAND} -E true
+	BUILD_COMMAND
+		cd "${SOURCE_DIR_NACL}"
+		&& "${SCONS_ENV_PATH}/bin/scons"
 			--mode=nacl
 			"DESTINATION_ROOT=${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/sdklibs-amd64"
 			"saigo_newlib_dir=${SAIGO_BIN}/.."
@@ -1120,8 +1125,8 @@ add_custom_target(sdklibs-amd64
 			"libdir=${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib"
 			"includedir=${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include"
 			install
-	WORKING_DIRECTORY
-		"${SOURCE_DIR_NACL}"
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E true
 	DEPENDS
 		host-scons
 		${HOST_CLANG}
