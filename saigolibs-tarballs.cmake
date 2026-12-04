@@ -1,9 +1,9 @@
 # Automatically generated, do not modify!
-AddTarProject("saigolibs"
-	"x86_64-core"
-	"x86_64-nacl"
-	"https://storage.googleapis.com/nativeclient-once/object/core_sdk_libs_saigo_x86_64_66661f638c8413dfe326f1dc964aa80452e7c665.tgz"
-)
+# AddTarProject("saigolibs"
+# 	"x86_64-core"
+# 	"x86_64-nacl"
+# 	"https://storage.googleapis.com/nativeclient-once/object/core_sdk_libs_saigo_x86_64_66661f638c8413dfe326f1dc964aa80452e7c665.tgz"
+# )
 # AddTarProject("saigolibs"
 # 	"x86_64-libcxx"
 # 	"x86_64-nacl"
@@ -13,7 +13,7 @@ AddTarProject("saigolibs"
 # 	"x86_64-support"
 # 	"lib"
 # 	"https://storage.googleapis.com/nativeclient-once/object/libs_support_saigo_x86_64_3069b07460fdace69c3ba395ad8b5f1a32f6ceaa.tgz"
-)
+#)
 # AddTarProject("saigolibs"
 # 	"x86_64-newlib"
 # 	"x86_64-nacl"

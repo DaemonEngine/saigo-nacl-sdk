@@ -976,6 +976,7 @@ add_custom_target(support-amd64 DEPENDS
 
 set(flagspam "-g -O2 -ffunction-sections -fdata-sections -integrated-as -DHAS_THREAD_LOCAL=1 -D__ARM_DWARF_EH__ -D_NEWLIB_VERSION=\"2.1.0\" -D_LIBCPP_HAS_THREAD_API_PTHREAD -D_POSIX_TIMERS=1")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/libcxx-amd64")
+# corresponds to libcxx_saigo_x86_64 tarball
 add_custom_target(libcxx-amd64
 	COMMAND
 		cmake
@@ -983,8 +984,7 @@ add_custom_target(libcxx-amd64
 			"${SOURCE_DIR_CLANG}/runtimes"
 			-DCMAKE_C_COMPILER_WORKS=1
 			-DCMAKE_CXX_COMPILER_WORKS=1
-			"-DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}"
-"-DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}/tmp/x86_64-nacl"
+			"-DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
 			-DCMAKE_BUILD_TYPE=Release
 			-DCMAKE_C_COMPILER=${SAIGO_BIN}/x86_64-nacl-clang
 			-DCMAKE_CXX_COMPILER=${SAIGO_BIN}/x86_64-nacl-clang++
@@ -994,16 +994,11 @@ add_custom_target(libcxx-amd64
 			-DCMAKE_AS=${SAIGO_BIN}/x86_64-nacl-as
 			-DCMAKE_AR=${SAIGO_BIN}/x86_64-nacl-ar
 			-DCMAKE_OBJDUMP=false
-			#-DCMAKE_LIBTOOL=${SAIGO_BIN}/x86_64-nacl-ar
 			-DCMAKE_SYSTEM_NAME=nacl
 			"-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi"
 			-DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-nacl
 			-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=0
 			-DLLVM_ENABLE_PIC=OFF
-			#-DLLVM_HAS_ATOMICS=ON
-			#-DLLVM_LIBSTDCXX_MIN=1
-			#-DLLVM_TEMPORARILY_ALLOW_OLD_TOOLCHAIN=1
-			#-DLLVM_INCLUDE_BENCHMARKS=OFF
 			-DLIBCXX_INCLUDE_BENCHMARKS=OFF
 			-DLIBCXX_ENABLE_SHARED=0
 			-DLIBCXX_ENABLE_FILESYSTEM=0
@@ -1026,6 +1021,46 @@ add_custom_target(libcxx-amd64
 		newlib-amd64
 		support-amd64
 )
+
+set(SCONS_ENV_PATH "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/scons-venv")
+add_custom_target(host-scons
+	COMMAND python3 -m venv "${SCONS_ENV_PATH}"
+	COMMAND "${SCONS_ENV_PATH}/bin/pip" install scons==4.10.1
+)
+
+# Equivalent to core_sdk_libs_saigo_x86_64 tarball
+add_custom_target(sdklibs-amd64
+	COMMAND
+		"${SCONS_ENV_PATH}/bin/scons"
+			--mode=nacl
+			"DESTINATION_ROOT=${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/sdklibs-amd64"
+			"saigo_newlib_dir=${SAIGO_BIN}/.."
+			saigo=1
+			platform=x86-64
+			werror=0
+			sysinfo=0
+			naclsdk_validate=0
+			"libdir=${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib"
+			"includedir=${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include"
+			install
+	WORKING_DIRECTORY
+		"${SOURCE_DIR_NACL}"
+	DEPENDS
+		host-scons
+		${HOST_CLANG}
+		${HOST_BINUTILS_X86}
+		# I imagine it might depend on C libraries
+		newlib-amd64
+		support-amd64
+)
+
+add_custom_target(saigolibs-amd64 DEPENDS
+	newlib-amd64
+	support-amd64
+	libcxx-amd64
+	sdklibs-amd64
+)
+
 
 # This intentionally do not delete `${CMAKE_INSTALL_PREFIX}` but the
 # unmodified `${CMAKE_CURRENT_BINARY_DIR}/install` default value we set
