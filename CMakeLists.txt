@@ -92,7 +92,19 @@ AddGitProject("gdb"
 AddGitProject("nacl"
 	"native_client"
 	"https://github.com/DaemonEngine/native_client.git"
-	"ae29840014b5c08c7733ee9257741d421723255a"
+	"96d81d3fa1e335a6efe288b51c682ac33774483c"
+)
+
+AddGitProject("newlib"
+	"newlib"
+	"https://chromium.googlesource.com/native_client/nacl-newlib.git"
+	74e90df35c103a89cda36a2029cad7994190c212
+)
+
+AddGitProject("compiler-rt"
+	"compiler-rt"
+	"https://chromium.googlesource.com/native_client/pnacl-compiler-rt.git"
+	084c6bea9b495ff820ba55a1df941ba423680a10
 )
 
 AddBuildTargetOption("binutils")
@@ -360,15 +372,12 @@ if (BUILD_CLANG)
 endif()
 
 if (BUILD_BINUTILS)
-	foreach(binutilsArchName IN ITEMS "x86" "arm")
-		add_dependencies(binutils binutils-${binutilsArchName})
-
-		string(TOUPPER "${binutilsArchName}" binutilsArchSlug)
-
-		if (BUILD_BINUTILS_${binutilsArchSlug})
-			list(APPEND binutilsArchNames "${binutilsArchName}")
-		endif()
-	endforeach()
+	if (BUILD_BINUTILS_X86)
+		list(APPEND binutilsArchNames "x86")
+	endif()
+	if (BUILD_BINUTILS_ARM)
+		list(APPEND binutilsArchNames "arm")
+	endif()
 
 	if (NOT "${binutilsArchNames}" STREQUAL "")
 		list(APPEND BINUTILS_C_FLAGS ${EP_C_FLAGS})
@@ -379,7 +388,7 @@ if (BUILD_BINUTILS)
 		ListToString("BINUTILS_C_FLAGS")
 		ListToString("BINUTILS_EXE_LINKER_FLAGS")
 
-		AddCompilerConfigureEnv("BINUTILS" "C")
+		AddCompilerConfigureEnv("BINUTILS_ENV" "C")
 
 		list(APPEND BINUTILS_ENV ${CONFIGURE_ENV} ${BUILD_ENV})
 
@@ -387,6 +396,7 @@ if (BUILD_BINUTILS)
 	endif()
 
 	foreach(binutilsArchName IN LISTS binutilsArchNames)
+		add_dependencies(binutils "binutils-${binutilsArchName}")
 		string(TOUPPER "${binutilsArchName}" binutilsArchSlug)
 
 		set(binutilsArchName_x86 "x86_64")
@@ -601,7 +611,7 @@ if (BUILD_GDB)
 
 	AddCompilerDefinitions("GDB" "-D_GNU_SOURCE")
 
-	AddCompilerConfigureEnv("GDB" "C")
+	AddCompilerConfigureEnv("GDB_ENV" "C")
 
 	list(APPEND GDB_ENV ${CONFIGURE_ENV} ${BUILD_ENV})
 
@@ -737,11 +747,17 @@ if (BUILD_NACL AND BUILD_NACL_INCLUDE)
 		endforeach()
 	endforeach()
 
-	ExternalProject_Add(nacl-include
+	ExternalProject_Add(nacl-checkout
 		${EP_OPTIONS_NACL}
 		CONFIGURE_COMMAND echo
 		BUILD_COMMAND echo
-		INSTALL_COMMAND ${include_command}
+		INSTALL_COMMAND echo
+	)
+
+	add_custom_target(nacl-include
+		ALL
+		COMMAND ${include_command}
+		DEPENDS nacl-checkout
 	)
 endif()
 
@@ -779,6 +795,272 @@ if (BUILD_SAIGOLIBS)
 	add_dependencies(saigolibs-aliases saigolibs-arm-core-alias)
 	add_dependencies(saigolibs-aliases saigolibs-arm-libcxx-alias)
 endif()
+
+# Needed if cross-compiling
+# If you use this, there's no guarantee on whether #includes are found in the external SDK
+# or the one you are building, so you better make sure it was built from the exact same version.
+set(SAIGO_DIR "" CACHE PATH "Path for Saigo compilers + binutils. If empty, use from this build")
+
+if (SAIGO_DIR)
+	set(SAIGO_BIN "${SAIGO_DIR}/bin")
+	set(HOST_SAIGO "")
+	set(HOST_BINUTILS_X86 "")
+else()
+	set(SAIGO_BIN "${CMAKE_INSTALL_PREFIX}/bin")
+	set(HOST_SAIGO clang)
+	set(HOST_BINUTILS_X86 binutils-x86-aliases)
+endif()
+
+# creates 2nd copy of source tree with additional files
+ExternalProject_Add(newlib-import-headers
+	${EP_OPTIONS_NEWLIB}
+	CONFIGURE_COMMAND echo
+	BUILD_COMMAND
+		sh -c "cp -R '${SOURCE_DIR_NEWLIB}'/* ."
+		&& python3 "${SOURCE_DIR_NACL}/src/trusted/service_runtime/export_header.py"
+			"${SOURCE_DIR_NACL}/src/trusted/service_runtime/include/"
+			"newlib/libc/sys/nacl/"
+		&& mkdir -p newlib/libc/include
+		&& cp
+			"${SOURCE_DIR_NACL}/src/untrusted/pthread/pthread.h"
+			"${SOURCE_DIR_NACL}/src/untrusted/pthread/semaphore.h"
+			"newlib/libc/include/"
+	INSTALL_COMMAND echo
+	DEPENDS nacl-checkout
+)
+
+set(newlib_build "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-amd64")
+file(MAKE_DIRECTORY "${newlib_build}/staging")
+
+add_custom_target(setjmp-amd64
+	COMMAND
+		"${SAIGO_BIN}/x86_64-nacl-clang"
+		-O2
+		-fintegrated-as
+		-c
+		"${SOURCE_DIR_NACL}/pnacl/support/setjmp_x86_64.S"
+		-o "${newlib_build}/staging/lib_a-setjmp.o"
+	DEPENDS
+		nacl-checkout
+		${HOST_SAIGO}
+)
+
+file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib")
+add_custom_target(libcscript-amd64
+	COMMAND
+		PYTHONPATH=/unv/nacl/toolchain_build/
+		python3 -c "from pnacl_targetlibs import NewlibLibcScript as S; print(S('x86_64', 'elf64'),end='')"
+		> "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib/libc.a"
+	VERBATIM
+	DEPENDS
+		nacl-checkout
+)
+
+add_custom_target(randomh-amd64
+	COMMAND
+		mkdir -p "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl"
+		&& cp
+			"${SOURCE_DIR_NACL}/src/untrusted/nacl/nacl_random.h"
+			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl/"
+	DEPENDS
+		nacl-checkout
+)
+
+# Beware: if readelf is not available there will be a silent failure here resulting in "no":
+#   checking for .preinit_array/.init_array/.fini_array support... no
+add_custom_target(newlib-amd64-main
+	COMMAND
+		"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-import-headers/configure"
+			"CC_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang"
+			"CXX_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang++"
+			"AR_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-ar"
+			"NM_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-nm"
+			"RANLIB_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-ranlib"
+			"READELF_FOR_TARGET=${SAIGO_BIN}/nacl-readelf"
+			"AS_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-as"
+			"CFLAGS_FOR_TARGET=-g -O2 -ffunction-sections -fdata-sections -integrated-as -std=gnu89"
+			--prefix=
+			--disable-newlib-supplied-syscalls
+			--disable-texinfo --disable-libgloss
+			--enable-newlib-iconv
+			"--enable-newlib-iconv-from-encodings=UTF-8,UTF-16LE,UCS-4LE,UTF-16,UCS-4"
+			"--enable-newlib-iconv-to-encodings=UTF-8,UTF-16LE,UCS-4LE,UTF-16,UCS-4"
+			--enable-newlib-io-long-long
+			--enable-newlib-io-long-double
+			--enable-newlib-io-c99-formats
+			--enable-newlib-mb
+			--target=le32-nacl
+		&& $(MAKE)
+		&& $(MAKE) DESTDIR="${newlib_build}/staging" install
+		&& mv
+			"staging/le32-nacl/lib/libc.a"
+			"staging/le32-nacl/lib/libcrt_common.a"
+		&& "${SAIGO_BIN}/x86_64-nacl-ar" r staging/le32-nacl/lib/libcrt_common.a staging/lib_a-setjmp.o
+		&& mkdir -p "${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
+		&& cp -R
+			staging/le32-nacl/include/
+			staging/le32-nacl/lib/
+			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
+
+	WORKING_DIRECTORY "${newlib_build}"
+	DEPENDS
+		newlib-import-headers
+		setjmp-amd64
+		${HOST_SAIGO}
+		${HOST_BINUTILS_X86}
+)
+
+# corresponds to newlib_saigo_x86_64 tarball
+add_custom_target(newlib-amd64 ALL DEPENDS
+	newlib-amd64-main
+	randomh-amd64
+	libcscript-amd64
+)
+
+file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/")
+
+ExternalProject_Add(compiler-rt-amd64
+	${EP_OPTIONS_COMPILER_RT}
+	CONFIGURE_COMMAND echo
+	BUILD_COMMAND
+#strace -f -e trace=openat,open,stat,newfstatat,access -o "${CMAKE_CURRENT_LIST_DIR}/crt-trace.log"
+		$(MAKE)
+			-C "${SOURCE_DIR_COMPILER_RT}"
+			ProjObjRoot="${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/compiler-rt-amd64"
+			"AR=${SAIGO_BIN}/x86_64-nacl-ar"
+			"RANLIB=${SAIGO_BIN}/x86_64-nacl-ranlib"
+			"CC=${SAIGO_BIN}/x86_64-nacl-clang"
+			#EXTRA_CFLAGS=-isystem /srcs/chromo/depot/native_client/toolchain_build/out/newlib_saigo_x86_64_install/x86_64-nacl/include
+			clang_nacl
+	INSTALL_COMMAND
+		cp
+			"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/compiler-rt-amd64/clang_nacl/full-x86_64/x86_64/libcompiler_rt.a"
+			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc.a"
+	DEPENDS
+		${HOST_SAIGO}
+		${HOST_BINUTILS_X86}
+		newlib-amd64-main  # for headers e.g. stdlib.h
+)
+
+# Empty archive
+add_custom_target(libgcc-eh-amd64
+	COMMAND
+		rm -f
+			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc_eh.a"
+		&& "${SAIGO_BIN}/x86_64-nacl-ar" r
+			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc_eh.a"
+	DEPENDS
+		${HOST_BINUTILS_X86}
+)
+
+add_custom_target(crt-beginend-amd64
+	COMMAND
+		"${SAIGO_BIN}/x86_64-nacl-clang" -O2 -c
+		"${SOURCE_DIR_NACL}/pnacl/support/clang_direct/crtbegin.c"
+		-o "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtbeginT.o"
+	COMMAND
+		"${SAIGO_BIN}/x86_64-nacl-clang" -O2 -c
+		"${SOURCE_DIR_NACL}/pnacl/support/crtend.c"
+		-o "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtend.o"
+	DEPENDS
+		nacl-checkout
+		${HOST_SAIGO}
+)
+
+# corresponds to libs_support_saigo_x86_64 tarball
+add_custom_target(support-amd64 DEPENDS
+	compiler-rt-amd64
+	crt-beginend-amd64
+	libgcc-eh-amd64
+)
+
+set(flagspam "-g -O2 -ffunction-sections -fdata-sections -integrated-as -DHAS_THREAD_LOCAL=1 -D__ARM_DWARF_EH__ -D_NEWLIB_VERSION=\"2.1.0\" -D_LIBCPP_HAS_THREAD_API_PTHREAD -D_POSIX_TIMERS=1")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/libcxx-amd64")
+# corresponds to libcxx_saigo_x86_64 tarball
+add_custom_target(libcxx-amd64
+	COMMAND
+		cmake
+			-G "Unix Makefiles"
+			"${SOURCE_DIR_CLANG}/runtimes"
+			-DCMAKE_C_COMPILER_WORKS=1
+			-DCMAKE_CXX_COMPILER_WORKS=1
+			"-DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
+			-DCMAKE_BUILD_TYPE=Release
+			-DCMAKE_C_COMPILER=${SAIGO_BIN}/x86_64-nacl-clang
+			-DCMAKE_CXX_COMPILER=${SAIGO_BIN}/x86_64-nacl-clang++
+			-DCMAKE_NM=${SAIGO_BIN}/x86_64-nacl-nm
+			-DCMAKE_RANLIB=${SAIGO_BIN}/x86_64-nacl-ranlib
+			-DCMAKE_LD=false
+			-DCMAKE_AS=${SAIGO_BIN}/x86_64-nacl-as
+			-DCMAKE_AR=${SAIGO_BIN}/x86_64-nacl-ar
+			-DCMAKE_OBJDUMP=false
+			-DCMAKE_SYSTEM_NAME=nacl
+			"-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi"
+			-DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-nacl
+			-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=0
+			-DLLVM_ENABLE_PIC=OFF
+			-DLIBCXX_INCLUDE_BENCHMARKS=OFF
+			-DLIBCXX_ENABLE_SHARED=0
+			-DLIBCXX_ENABLE_FILESYSTEM=0
+			-DLIBCXX_CXX_ABI=libcxxabi
+			-DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=1
+			-DLIBCXXABI_ENABLE_SHARED=0
+			-DLIBCXXABI_USE_LLVM_UNWINDER=OFF
+			-DCMAKE_POSITION_INDEPENDENT_CODE=OFF
+			"-DCMAKE_C_FLAGS=${flagspam}"
+			"-DCMAKE_CXX_FLAGS=${flagspam}"
+	COMMAND
+		$(MAKE) cxx cxxabi
+	COMMAND
+		$(MAKE) install-cxx install-cxxabi install-cxx-headers
+	VERBATIM
+	WORKING_DIRECTORY
+		"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/libcxx-amd64"
+	DEPENDS
+		clang # FIXME: llvm-checkout
+		newlib-amd64
+		support-amd64
+)
+
+set(SCONS_ENV_PATH "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/scons-venv")
+add_custom_target(host-scons
+	COMMAND python3 -m venv "${SCONS_ENV_PATH}"
+	COMMAND "${SCONS_ENV_PATH}/bin/pip" install scons==4.10.1
+)
+
+# Equivalent to core_sdk_libs_saigo_x86_64 tarball
+add_custom_target(sdklibs-amd64
+	COMMAND
+		"${SCONS_ENV_PATH}/bin/scons"
+			--mode=nacl
+			"DESTINATION_ROOT=${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/sdklibs-amd64"
+			"saigo_newlib_dir=${SAIGO_BIN}/.."
+			saigo=1
+			platform=x86-64
+			werror=0
+			sysinfo=0
+			naclsdk_validate=0
+			"libdir=${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib"
+			"includedir=${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include"
+			install
+	WORKING_DIRECTORY
+		"${SOURCE_DIR_NACL}"
+	DEPENDS
+		host-scons
+		${HOST_CLANG}
+		${HOST_BINUTILS_X86}
+		# I imagine it might depend on C libraries
+		newlib-amd64
+		support-amd64
+)
+
+add_custom_target(saigolibs-amd64 DEPENDS
+	newlib-amd64
+	support-amd64
+	libcxx-amd64
+	sdklibs-amd64
+)
+
 
 # This intentionally do not delete `${CMAKE_INSTALL_PREFIX}` but the
 # unmodified `${CMAKE_CURRENT_BINARY_DIR}/install` default value we set
