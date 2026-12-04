@@ -982,11 +982,17 @@ ExternalProject_Add(compiler-rt-amd64
 )
 
 # Empty archive
-add_custom_target(libgcc-eh-amd64
-	COMMAND
-		rm -f
-			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc_eh.a"
-		&& "${SAIGO_BIN}/x86_64-nacl-ar" r
+ExternalProject_Add(libgcc-eh-amd64
+	DOWNLOAD_COMMAND
+		${CMAKE_COMMAND} -E true
+	CONFIGURE_COMMAND
+		${CMAKE_COMMAND} -E true
+	BUILD_COMMAND
+		"${SAIGO_BIN}/x86_64-nacl-ar" r
+			"libgcc_eh.a"
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E copy_if_different
+			"libgcc_eh.a"
 			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc_eh.a"
 	DEPENDS
 		${HOST_BINUTILS_X86}
