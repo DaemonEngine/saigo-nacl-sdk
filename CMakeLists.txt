@@ -388,7 +388,7 @@ if (BUILD_BINUTILS)
 		ListToString("BINUTILS_C_FLAGS")
 		ListToString("BINUTILS_EXE_LINKER_FLAGS")
 
-		AddCompilerConfigureEnv("BINUTILS_ENV" "C")
+		AddCompilerConfigureEnv("BINUTILS" "C")
 
 		list(APPEND BINUTILS_ENV ${CONFIGURE_ENV} ${BUILD_ENV})
 
@@ -611,7 +611,7 @@ if (BUILD_GDB)
 
 	AddCompilerDefinitions("GDB" "-D_GNU_SOURCE")
 
-	AddCompilerConfigureEnv("GDB_ENV" "C")
+	AddCompilerConfigureEnv("GDB" "C")
 
 	list(APPEND GDB_ENV ${CONFIGURE_ENV} ${BUILD_ENV})
 

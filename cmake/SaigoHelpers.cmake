@@ -393,12 +393,12 @@ endmacro()
 
 macro(AddConfigureEnv NAME)
 	foreach(VAR IN ITEMS ${ARGN})
-		list(APPEND ${NAME} "${VAR}")
+		list(APPEND ${NAME}_ENV "${VAR}")
 	endforeach()
 endmacro()
 
 macro(AddToolConfigureEnv NAME VALUE)
-	AddConfigureEnv("CONFIGURE_ENV" "${NAME}=${VALUE}")
+	AddConfigureEnv("CONFIGURE" "${NAME}=${VALUE}")
 endmacro()
 
 macro(AddTripleToolConfigureEnv NAME PATH)
