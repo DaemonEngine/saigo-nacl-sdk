@@ -867,12 +867,20 @@ ExternalProject_Add(setjmp-amd64
 )
 
 file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib")
-add_custom_target(libcscript-amd64
-	COMMAND
+
+ExternalProject_Add(libcscript-amd64
+	DOWNLOAD_COMMAND
+		${CMAKE_COMMAND} -E true
+	CONFIGURE_COMMAND
+		${CMAKE_COMMAND} -E true
+	BUILD_COMMAND
 		"PYTHONPATH=${SOURCE_DIR_NACL}/toolchain_build"
 		python3 -c "from pnacl_targetlibs import NewlibLibcScript as S; print(S('x86_64', 'elf64'),end='')"
-		> "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib/libc.a"
-	VERBATIM
+			> "libc.a"
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E copy_if_different
+			"libc.a"
+			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib/libc.a"
 	DEPENDS
 		nacl-checkout
 )
