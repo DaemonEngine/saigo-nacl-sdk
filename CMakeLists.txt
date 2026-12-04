@@ -1092,7 +1092,7 @@ if (BUILD_LIBCXX)
 		DOWNLOAD_COMMAND
 			${CMAKE_COMMAND} -E true
 		BUILD_COMMAND
-			$(MAKE) cxx cxxabi
+			$(CMAKE_COMMAND) --build . --target cxx cxxabi
 		INSTALL_COMMAND
 			$(MAKE) install-cxx install-cxxabi install-cxx-headers
 	)
