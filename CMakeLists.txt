@@ -1097,6 +1097,10 @@ if (BUILD_LIBCXX)
 	)
 
 	add_dependencies(libcxx-binaries libcxx-amd64-binaries)
+
+	# To delete when saigolibs-x86_64-libcxx-binaries mentions
+	# are removed in favor of libcxx-amd64-binaries.
+	add_custom_target(saigolibs-x86_64-libcxx-binaries DEPENDS libcxx-amd64-binaries)
 endif()
 
 set(SCONS_ENV_PATH "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/scons-venv")
