@@ -845,14 +845,22 @@ ExternalProject_Add(newlib-import-headers
 set(newlib_build "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-amd64")
 file(MAKE_DIRECTORY "${newlib_build}/staging")
 
-add_custom_target(setjmp-amd64
-	COMMAND
+ExternalProject_Add(setjmp-amd64
+	DOWNLOAD_COMMAND
+		${CMAKE_COMMAND} -E true
+	CONFIGURE_COMMAND
+		${CMAKE_COMMAND} -E true
+	BUILD_COMMAND
 		"${SAIGO_BIN}/x86_64-nacl-clang"
-		-O2
-		-fintegrated-as
-		-c
-		"${SOURCE_DIR_NACL}/pnacl/support/setjmp_x86_64.S"
-		-o "${newlib_build}/staging/lib_a-setjmp.o"
+			-O2
+			-fintegrated-as
+			-c
+			"${SOURCE_DIR_NACL}/pnacl/support/setjmp_x86_64.S"
+			-o "lib_a-setjmp.o"
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E copy_if_different
+			"lib_a-setjmp.o"
+			"${newlib_build}/staging/lib_a-setjmp.o"
 	DEPENDS
 		nacl-checkout
 		${HOST_SAIGO}
