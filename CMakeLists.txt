@@ -860,7 +860,7 @@ add_custom_target(setjmp-amd64
 file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib")
 add_custom_target(libcscript-amd64
 	COMMAND
-		PYTHONPATH=/unv/nacl/toolchain_build/
+		"PYTHONPATH=${SOURCE_DIR_NACL}/toolchain_build"
 		python3 -c "from pnacl_targetlibs import NewlibLibcScript as S; print(S('x86_64', 'elf64'),end='')"
 		> "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib/libc.a"
 	VERBATIM
