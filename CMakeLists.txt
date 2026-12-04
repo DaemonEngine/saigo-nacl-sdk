@@ -903,8 +903,10 @@ ExternalProject_Add(randomh-amd64
 
 # Beware: if readelf is not available there will be a silent failure here resulting in "no":
 #   checking for .preinit_array/.init_array/.fini_array support... no
-add_custom_target(newlib-amd64-main
-	COMMAND
+ExternalProject_Add(newlib-amd64-main
+	DOWNLOAD_COMMAND
+		${CMAKE_COMMAND} -E true
+	CONFIGURE_COMMAND
 		"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-import-headers/configure"
 			"CC_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang"
 			"CXX_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang++"
@@ -925,19 +927,21 @@ add_custom_target(newlib-amd64-main
 			--enable-newlib-io-c99-formats
 			--enable-newlib-mb
 			--target=le32-nacl
-		&& $(MAKE)
-		&& $(MAKE) DESTDIR="${newlib_build}/staging" install
+	BUILD_COMMAND
+		$(MAKE)
+	INSTALL_COMMAND
+		$(MAKE) DESTDIR="${newlib_build}/staging" install
 		&& mv
-			"staging/le32-nacl/lib/libc.a"
-			"staging/le32-nacl/lib/libcrt_common.a"
-		&& "${SAIGO_BIN}/x86_64-nacl-ar" r staging/le32-nacl/lib/libcrt_common.a staging/lib_a-setjmp.o
+			"${newlib_build}/staging/le32-nacl/lib/libc.a"
+			"${newlib_build}/staging/le32-nacl/lib/libcrt_common.a"
+		&& "${SAIGO_BIN}/x86_64-nacl-ar" r 
+			"${newlib_build}/staging/le32-nacl/lib/libcrt_common.a"
+			"${newlib_build}/staging/lib_a-setjmp.o"
 		&& mkdir -p "${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
 		&& cp -R
-			staging/le32-nacl/include/
-			staging/le32-nacl/lib/
+			"${newlib_build}/staging/le32-nacl/include/"
+			"${newlib_build}/staging/le32-nacl/lib/"
 			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl"
-
-	WORKING_DIRECTORY "${newlib_build}"
 	DEPENDS
 		newlib-import-headers
 		setjmp-amd64
