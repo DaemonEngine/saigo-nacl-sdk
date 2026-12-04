@@ -1104,9 +1104,16 @@ if (BUILD_LIBCXX)
 endif()
 
 set(SCONS_ENV_PATH "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/scons-venv")
-add_custom_target(host-scons
-	COMMAND python3 -m venv "${SCONS_ENV_PATH}"
-	COMMAND "${SCONS_ENV_PATH}/bin/pip" install scons==4.10.1
+
+ExternalProject_Add(host-scons
+	DOWNLOAD_COMMAND
+		${CMAKE_COMMAND} -E true
+	CONFIGURE_COMMAND
+		python3 -m venv "${SCONS_ENV_PATH}"
+	BUILD_COMMAND
+		"${SCONS_ENV_PATH}/bin/pip" install scons==4.10.1
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E true
 )
 
 # Equivalent to core_sdk_libs_saigo_x86_64 tarball
