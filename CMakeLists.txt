@@ -92,13 +92,19 @@ AddGitProject("gdb"
 AddGitProject("nacl"
 	"native_client"
 	"https://github.com/DaemonEngine/native_client.git"
-	"ae29840014b5c08c7733ee9257741d421723255a"
+	"96d81d3fa1e335a6efe288b51c682ac33774483c"
 )
 
 AddGitProject("newlib"
 	"newlib"
 	"https://chromium.googlesource.com/native_client/nacl-newlib.git"
 	74e90df35c103a89cda36a2029cad7994190c212
+)
+
+AddGitProject("compiler-rt"
+	"compiler-rt"
+	"https://chromium.googlesource.com/native_client/pnacl-compiler-rt.git"
+	084c6bea9b495ff820ba55a1df941ba423680a10
 )
 
 AddBuildTargetOption("binutils")
@@ -790,8 +796,20 @@ if (BUILD_SAIGOLIBS)
 	add_dependencies(saigolibs-aliases saigolibs-arm-libcxx-alias)
 endif()
 
-# needed if cross-compiling
+# Needed if cross-compiling
+# If you use this, there's no guarantee on whether #includes are found in the external SDK
+# or the one you are building, so you better make sure it was built from the exact same version.
 set(SAIGO_DIR "" CACHE PATH "Path for Saigo compilers + binutils. If empty, use from this build")
+
+if (SAIGO_DIR)
+	set(SAIGO_BIN "${SAIGO_DIR}/bin")
+	set(HOST_SAIGO "")
+	set(HOST_BINUTILS_X86 "")
+else()
+	set(SAIGO_BIN "${CMAKE_INSTALL_PREFIX}/bin")
+	set(HOST_SAIGO clang)
+	set(HOST_BINUTILS_X86 binutils-x86-aliases)
+endif()
 
 # creates 2nd copy of source tree with additional files
 ExternalProject_Add(newlib-import-headers
@@ -811,13 +829,9 @@ ExternalProject_Add(newlib-import-headers
 	DEPENDS nacl-checkout
 )
 
-if (SAIGO_DIR)
-	set(SAIGO_BIN "${SAIGO_DIR}/bin")
-else()
-	set(SAIGO_BIN "${CMAKE_INSTALL_PREFIX}/bin")
-endif()
 
-set(newlib_build "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-import-headers/build_amd64")
+
+set(newlib_build "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-amd64")
 file(MAKE_DIRECTORY "${newlib_build}/staging")
 
 add_custom_target(setjmp-amd64
@@ -830,6 +844,7 @@ add_custom_target(setjmp-amd64
 		-o "${newlib_build}/staging/lib_a-setjmp.o"
 	DEPENDS
 		nacl-checkout
+		${HOST_SAIGO}
 )
 
 file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib")
@@ -857,7 +872,7 @@ add_custom_target(randomh-amd64
 #   checking for .preinit_array/.init_array/.fini_array support... no
 add_custom_target(newlib-amd64-main
 	COMMAND
-		../configure
+		"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-import-headers/configure"
 			"CC_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang"
 			"CXX_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang++"
 			"AR_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-ar"
@@ -893,18 +908,72 @@ add_custom_target(newlib-amd64-main
 	DEPENDS
 		newlib-import-headers
 		setjmp-amd64
+		${HOST_SAIGO}
+		${HOST_BINUTILS_X86}
 )
-
-if (NOT SAIGO_DIR)
-	add_dependencies(setjmp-amd64 clang)
-	add_dependencies(newlib-amd64-main clang binutils-x86-aliases)
-endif()
 
 # corresponds to newlib_saigo_x86_64 tarball
 add_custom_target(newlib-amd64 ALL DEPENDS
 	newlib-amd64-main
 	randomh-amd64
 	libcscript-amd64
+)
+
+file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/")
+
+ExternalProject_Add(compiler-rt-amd64
+	${EP_OPTIONS_COMPILER_RT}
+	CONFIGURE_COMMAND echo
+	BUILD_COMMAND
+#strace -f -e trace=openat,open,stat,newfstatat,access -o "${CMAKE_CURRENT_LIST_DIR}/crt-trace.log"
+		$(MAKE)
+			-C "${SOURCE_DIR_COMPILER_RT}"
+			ProjObjRoot="${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/compiler-rt-amd64"
+			"AR=${SAIGO_BIN}/x86_64-nacl-ar"
+			"RANLIB=${SAIGO_BIN}/x86_64-nacl-ranlib"
+			"CC=${SAIGO_BIN}/x86_64-nacl-clang"
+			#EXTRA_CFLAGS=-isystem /srcs/chromo/depot/native_client/toolchain_build/out/newlib_saigo_x86_64_install/x86_64-nacl/include
+			clang_nacl
+	INSTALL_COMMAND
+		cp
+			"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/compiler-rt-amd64/clang_nacl/full-x86_64/x86_64/libcompiler_rt.a"
+			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc.a"
+	DEPENDS
+		${HOST_SAIGO}
+		${HOST_BINUTILS_X86}
+		newlib-amd64-main  # for headers e.g. stdlib.h
+)
+
+# Empty archive
+add_custom_target(libgcc-eh-amd64
+	COMMAND
+		rm -f
+			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc_eh.a"
+		&& "${SAIGO_BIN}/x86_64-nacl-ar" r
+			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc_eh.a"
+	DEPENDS
+		${HOST_BINUTILS_X86}
+)
+
+add_custom_target(crt-beginend-amd64
+	COMMAND
+		"${SAIGO_BIN}/x86_64-nacl-clang" -O2 -c
+		"${SOURCE_DIR_NACL}/pnacl/support/clang_direct/crtbegin.c"
+		-o "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtbeginT.o"
+	COMMAND
+		"${SAIGO_BIN}/x86_64-nacl-clang" -O2 -c
+		"${SOURCE_DIR_NACL}/pnacl/support/crtend.c"
+		-o "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtend.o"
+	DEPENDS
+		nacl-checkout
+		${HOST_SAIGO}
+)
+
+# corresponds to libs_support_saigo_x86_64 tarball
+add_custom_target(support-amd64 DEPENDS
+	compiler-rt-amd64
+	crt-beginend-amd64
+	libgcc-eh-amd64
 )
 
 # This intentionally do not delete `${CMAKE_INSTALL_PREFIX}` but the
