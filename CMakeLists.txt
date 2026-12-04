@@ -20,7 +20,7 @@
 
 # Some generated files will have this string in their name,
 # we don't control it, but we need to know it before hand.
-set(SAIGO_CLANG_VERSION "21")
+set(SAIGO_CLANG_VERSION "22")
 
 # Saigo system name and architecture names.
 set(SAIGO_SYSTEM_NAME "nacl")
@@ -112,6 +112,15 @@ AddBuildTargetOption("binutils")
 include(saigolibs-tarballs.cmake)
 
 if (BUILD_CLANG)
+	ExternalProject_Add(clang-sources
+		${EP_OPTIONS_CLANG}
+		CONFIGURE_COMMAND ${CMAKE_COMMAND} -E true
+		BUILD_COMMAND ${CMAKE_COMMAND} -E true
+		INSTALL_COMMAND ${CMAKE_COMMAND} -E true
+	)
+endif()
+
+if (BUILD_CLANG)
 	if (USE_LTO)
 		if (NOT MINGW)
 			set(LLVM_LTO "${FLTO_VALUE}")
@@ -129,7 +138,8 @@ if (BUILD_CLANG)
 	SetLlvmTargetsToBuild("${SAIGO_ARCH_NAMES}" "|")
 
 	ExternalProject_Add(clang-binaries
-		${EP_OPTIONS_CLANG}
+		DEPENDS clang-sources
+		SOURCE_DIR ${SOURCE_DIR_CLANG}
 		SOURCE_SUBDIR llvm
 		LIST_SEPARATOR "|"
 		CMAKE_GENERATOR "${EP_GENERATOR}"
@@ -309,6 +319,8 @@ if (BUILD_CLANG)
 			-DLLVM_TOOL_LLVM_XRAY_BUILD=OFF
 			-DLLVM_TOOL_LLVM_YAML_NUMERIC_PARSER_FUZZER_BUILD=OFF
 			-DLLVM_TOOL_LLVM_YAML_PARSER_FUZZER_BUILD=OFF
+		DOWNLOAD_COMMAND
+			${CMAKE_COMMAND} -E true
 		BUILD_COMMAND
 			${CMAKE_COMMAND} -E env ${BUILD_ENV}
 				${CMAKE_COMMAND} --build .
