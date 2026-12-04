@@ -829,8 +829,6 @@ ExternalProject_Add(newlib-import-headers
 	DEPENDS nacl-checkout
 )
 
-
-
 set(newlib_build "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-amd64")
 file(MAKE_DIRECTORY "${newlib_build}/staging")
 
@@ -974,6 +972,59 @@ add_custom_target(support-amd64 DEPENDS
 	compiler-rt-amd64
 	crt-beginend-amd64
 	libgcc-eh-amd64
+)
+
+set(flagspam "-g -O2 -ffunction-sections -fdata-sections -integrated-as -DHAS_THREAD_LOCAL=1 -D__ARM_DWARF_EH__ -D_NEWLIB_VERSION=\"2.1.0\" -D_LIBCPP_HAS_THREAD_API_PTHREAD -D_POSIX_TIMERS=1")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/libcxx-amd64")
+add_custom_target(libcxx-amd64
+	COMMAND
+		cmake
+			-G "Unix Makefiles"
+			"${SOURCE_DIR_CLANG}/runtimes"
+			-DCMAKE_C_COMPILER_WORKS=1
+			-DCMAKE_CXX_COMPILER_WORKS=1
+			"-DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}"
+"-DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}/tmp/x86_64-nacl"
+			-DCMAKE_BUILD_TYPE=Release
+			-DCMAKE_C_COMPILER=${SAIGO_BIN}/x86_64-nacl-clang
+			-DCMAKE_CXX_COMPILER=${SAIGO_BIN}/x86_64-nacl-clang++
+			-DCMAKE_NM=${SAIGO_BIN}/x86_64-nacl-nm
+			-DCMAKE_RANLIB=${SAIGO_BIN}/x86_64-nacl-ranlib
+			-DCMAKE_LD=false
+			-DCMAKE_AS=${SAIGO_BIN}/x86_64-nacl-as
+			-DCMAKE_AR=${SAIGO_BIN}/x86_64-nacl-ar
+			-DCMAKE_OBJDUMP=false
+			#-DCMAKE_LIBTOOL=${SAIGO_BIN}/x86_64-nacl-ar
+			-DCMAKE_SYSTEM_NAME=nacl
+			"-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi"
+			-DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-nacl
+			-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=0
+			-DLLVM_ENABLE_PIC=OFF
+			#-DLLVM_HAS_ATOMICS=ON
+			#-DLLVM_LIBSTDCXX_MIN=1
+			#-DLLVM_TEMPORARILY_ALLOW_OLD_TOOLCHAIN=1
+			#-DLLVM_INCLUDE_BENCHMARKS=OFF
+			-DLIBCXX_INCLUDE_BENCHMARKS=OFF
+			-DLIBCXX_ENABLE_SHARED=0
+			-DLIBCXX_ENABLE_FILESYSTEM=0
+			-DLIBCXX_CXX_ABI=libcxxabi
+			-DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=1
+			-DLIBCXXABI_ENABLE_SHARED=0
+			-DLIBCXXABI_USE_LLVM_UNWINDER=OFF
+			-DCMAKE_POSITION_INDEPENDENT_CODE=OFF
+			"-DCMAKE_C_FLAGS=${flagspam}"
+			"-DCMAKE_CXX_FLAGS=${flagspam}"
+	COMMAND
+		$(MAKE) cxx cxxabi
+	COMMAND
+		$(MAKE) install-cxx install-cxxabi install-cxx-headers
+	VERBATIM
+	WORKING_DIRECTORY
+		"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/libcxx-amd64"
+	DEPENDS
+		clang # FIXME: llvm-checkout
+		newlib-amd64
+		support-amd64
 )
 
 # This intentionally do not delete `${CMAKE_INSTALL_PREFIX}` but the
