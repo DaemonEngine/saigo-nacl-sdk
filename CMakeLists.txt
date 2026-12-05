@@ -965,6 +965,7 @@ file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/li
 
 ExternalProject_Add(compiler-rt-amd64
 	${EP_OPTIONS_COMPILER_RT}
+	UPDATE_DISCONNECTED ON
 	CONFIGURE_COMMAND echo
 	BUILD_COMMAND
 #strace -f -e trace=openat,open,stat,newfstatat,access -o "${CMAKE_CURRENT_LIST_DIR}/crt-trace.log"
