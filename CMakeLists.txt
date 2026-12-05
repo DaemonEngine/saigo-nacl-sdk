@@ -829,23 +829,49 @@ else()
 	set(HOST_BINUTILS_X86 binutils-x86-aliases)
 endif()
 
-# creates 2nd copy of source tree with additional files
-ExternalProject_Add(newlib-import-headers
+ExternalProject_Add(newlib-sources
 	${EP_OPTIONS_NEWLIB}
 	UPDATE_DISCONNECTED ON
-	CONFIGURE_COMMAND echo
+	CONFIGURE_COMMAND
+		${CMAKE_COMMAND} -E true
 	BUILD_COMMAND
-		sh -c "cp -R '${SOURCE_DIR_NEWLIB}'/* ."
-		&& python3 "${SOURCE_DIR_NACL}/src/trusted/service_runtime/export_header.py"
+		${CMAKE_COMMAND} -E true
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E true
+)
+
+set(SOURCE_DIR_NEWLIB_IMPORT_HEADERS "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Download/newlib-import-headers")
+
+ExternalProject_Add(newlib-import-headers
+	DOWNLOAD_COMMAND
+		"${CMAKE_COMMAND}" -E copy_directory
+			"${SOURCE_DIR_NEWLIB}"
+			"${SOURCE_DIR_NEWLIB_IMPORT_HEADERS}"
+
+		&& "${CMAKE_COMMAND}" -E make_directory
+			"${SOURCE_DIR_NEWLIB_IMPORT_HEADERS}/newlib/libc/sys/nacl"
+
+		&& python3
+			"${SOURCE_DIR_NACL}/src/trusted/service_runtime/export_header.py"
 			"${SOURCE_DIR_NACL}/src/trusted/service_runtime/include/"
-			"newlib/libc/sys/nacl/"
-		&& mkdir -p newlib/libc/include
-		&& cp
+			"${SOURCE_DIR_NEWLIB_IMPORT_HEADERS}/newlib/libc/sys/nacl/"
+
+		&& "${CMAKE_COMMAND}" -E make_directory
+			"${SOURCE_DIR_NEWLIB_IMPORT_HEADERS}/newlib/libc/include"
+
+		&& "${CMAKE_COMMAND}" -E copy
 			"${SOURCE_DIR_NACL}/src/untrusted/pthread/pthread.h"
 			"${SOURCE_DIR_NACL}/src/untrusted/pthread/semaphore.h"
-			"newlib/libc/include/"
-	INSTALL_COMMAND echo
-	DEPENDS nacl-checkout
+			"${SOURCE_DIR_NEWLIB_IMPORT_HEADERS}/newlib/libc/include/"
+	CONFIGURE_COMMAND
+		${CMAKE_COMMAND} -E true
+	BUILD_COMMAND
+		${CMAKE_COMMAND} -E true
+	INSTALL_COMMAND
+		${CMAKE_COMMAND} -E true
+	DEPENDS
+		newlib-sources
+		nacl-checkout
 )
 
 set(newlib_build "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-amd64")
@@ -913,7 +939,7 @@ ExternalProject_Add(newlib-amd64-main
 	DOWNLOAD_COMMAND
 		${CMAKE_COMMAND} -E true
 	CONFIGURE_COMMAND
-		"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-import-headers/configure"
+		"${SOURCE_DIR_NEWLIB_IMPORT_HEADERS}/configure"
 			"CC_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang"
 			"CXX_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-clang++"
 			"AR_FOR_TARGET=${SAIGO_BIN}/x86_64-nacl-ar"
