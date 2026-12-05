@@ -764,7 +764,7 @@ if (BUILD_NACL AND BUILD_NACL_INCLUDE)
 		endforeach()
 	endforeach()
 
-	ExternalProject_Add(nacl-checkout
+	ExternalProject_Add(nacl-sources
 		${EP_OPTIONS_NACL}
 		UPDATE_DISCONNECTED ON
 		CONFIGURE_COMMAND echo
@@ -775,7 +775,7 @@ if (BUILD_NACL AND BUILD_NACL_INCLUDE)
 	add_custom_target(nacl-include
 		ALL
 		COMMAND ${include_command}
-		DEPENDS nacl-checkout
+		DEPENDS nacl-sources
 	)
 endif()
 
@@ -871,7 +871,7 @@ ExternalProject_Add(newlib-import-headers
 		${CMAKE_COMMAND} -E true
 	DEPENDS
 		newlib-sources
-		nacl-checkout
+		nacl-sources
 )
 
 set(newlib_build "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/newlib-amd64")
@@ -894,7 +894,7 @@ ExternalProject_Add(setjmp-amd64
 			"lib_a-setjmp.o"
 			"${newlib_build}/staging/lib_a-setjmp.o"
 	DEPENDS
-		nacl-checkout
+		nacl-sources
 		${HOST_SAIGO}
 )
 
@@ -914,7 +914,7 @@ ExternalProject_Add(libcscript-amd64
 			"libc.a"
 			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib/libc.a"
 	DEPENDS
-		nacl-checkout
+		nacl-sources
 )
 
 ExternalProject_Add(randomh-amd64
@@ -930,7 +930,7 @@ ExternalProject_Add(randomh-amd64
 			"${SOURCE_DIR_NACL}/src/untrusted/nacl/nacl_random.h"
 			"${CMAKE_INSTALL_PREFIX}/x86_64-nacl/include/nacl/nacl_random.h"
 	DEPENDS
-		nacl-checkout
+		nacl-sources
 )
 
 # Beware: if readelf is not available there will be a silent failure here resulting in "no":
