@@ -1005,8 +1005,8 @@ ExternalProject_Add(compiler-rt-amd64
 			#EXTRA_CFLAGS=-isystem /srcs/chromo/depot/native_client/toolchain_build/out/newlib_saigo_x86_64_install/x86_64-nacl/include
 			clang_nacl
 	INSTALL_COMMAND
-		cp
-			"${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/compiler-rt-amd64/clang_nacl/full-x86_64/x86_64/libcompiler_rt.a"
+		${CMAKE_COMMAND} -E copy_if_different
+			"clang_nacl/full-x86_64/x86_64/libcompiler_rt.a"
 			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/libgcc.a"
 	DEPENDS
 		${HOST_SAIGO}
