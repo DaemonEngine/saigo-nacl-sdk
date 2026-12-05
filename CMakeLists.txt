@@ -832,6 +832,7 @@ endif()
 # creates 2nd copy of source tree with additional files
 ExternalProject_Add(newlib-import-headers
 	${EP_OPTIONS_NEWLIB}
+	UPDATE_DISCONNECTED ON
 	CONFIGURE_COMMAND echo
 	BUILD_COMMAND
 		sh -c "cp -R '${SOURCE_DIR_NEWLIB}'/* ."
