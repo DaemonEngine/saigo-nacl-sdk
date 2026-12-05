@@ -645,6 +645,7 @@ if (BUILD_GDB)
 	# The gdbserver cannot be built when nacl targets are set.
 	ExternalProject_Add(gdb-binaries
 		${EP_OPTIONS_GDB}
+		UPDATE_DISCONNECTED ON
 		CONFIGURE_COMMAND
 			"${SOURCE_DIR_GDB}/configure"
 				${GDB_ENV}
