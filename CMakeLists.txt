@@ -1051,7 +1051,7 @@ ExternalProject_Add(crt-beginend-amd64
 			"crtend.o"
 			"${CMAKE_INSTALL_PREFIX}/lib/clang/${SAIGO_CLANG_VERSION}/lib/x86_64-nacl/crtend.o"
 	DEPENDS
-		nacl-checkout
+		nacl-sources
 		${HOST_SAIGO}
 )
 
