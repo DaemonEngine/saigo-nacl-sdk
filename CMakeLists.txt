@@ -443,6 +443,7 @@ if (BUILD_BINUTILS)
 
 		ExternalProject_Add(binutils-${binutilsArchName}-binaries
 			${EP_OPTIONS_BINUTILS_${binutilsArchSlug}}
+			UPDATE_DISCONNECTED ON
 			CONFIGURE_COMMAND
 				"${SOURCE_DIR_BINUTILS_${binutilsArchSlug}}/configure"
 					${BINUTILS_ENV}
