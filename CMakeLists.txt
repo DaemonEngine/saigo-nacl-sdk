@@ -412,7 +412,12 @@ if (BUILD_BINUTILS)
 			set(INSTALL_TARGET "install")
 			set(POST_INSTALL_COMMAND
 				"${TRIPLE_STRIP}"
+					"${CMAKE_INSTALL_PREFIX}/bin/${binutilsPrimaryTarget}-ar${CMAKE_EXECUTABLE_SUFFIX}"
 					"${CMAKE_INSTALL_PREFIX}/bin/${binutilsPrimaryTarget}-as${CMAKE_EXECUTABLE_SUFFIX}"
+					"${CMAKE_INSTALL_PREFIX}/bin/${binutilsPrimaryTarget}-ld${CMAKE_EXECUTABLE_SUFFIX}"
+					"${CMAKE_INSTALL_PREFIX}/bin/${binutilsPrimaryTarget}-nm${CMAKE_EXECUTABLE_SUFFIX}"
+					"${CMAKE_INSTALL_PREFIX}/bin/${binutilsPrimaryTarget}-ranlib${CMAKE_EXECUTABLE_SUFFIX}"
+					"${CMAKE_INSTALL_PREFIX}/bin/${binutilsPrimaryTarget}-strip${CMAKE_EXECUTABLE_SUFFIX}"
 			)
 		endif()
 
