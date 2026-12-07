@@ -55,34 +55,34 @@ macro(AddGitProject NAME DIR URL TAG)
 
 	AddBuildTargetOption("${NAME}")
 
+	set(patch_list "${ARGN}")
+
+	if (patch_list)
+		list(APPEND PATCH_${SLUG}
+			git reset --hard "${REPOSITORY_TAG_${SLUG}}")
+
+		foreach(patch_file IN LISTS patch_list)
+			string(FIND "${patch_file}" "/" POS)
+
+			if (POS EQUAL -1)
+				list(APPEND PATCH_${SLUG}
+					&& git am "${PATCHES_DIR}/${DIR}/${patch_file}")
+			else()
+				list(APPEND PATCH_${SLUG}
+					&& git am "${PATCHES_DIR}/${patch_file}")
+			endif()
+		endforeach()
+
+		list(APPEND PATCH_${SLUG}
+			&& git rebase --committer-date-is-author-date "${REPOSITORY_TAG_${SLUG}}")
+	else()
+		set(PATCH_${SLUG} echo)
+	endif()
+
 	if (CLONE_SHARED_REPOSITORIES)
 		option(CLONE_${SLUG} "Clone the ${NAME} repository." ON)
 
 		if (CLONE_${SLUG})
-			set(patch_list "${ARGN}")
-
-			if (patch_list)
-				list(APPEND PATCH_${SLUG}
-					git reset --hard "${REPOSITORY_TAG_${SLUG}}")
-
-				foreach(patch_file IN LISTS patch_list)
-					string(FIND "${patch_file}" "/" POS)
-
-					if (POS EQUAL -1)
-						list(APPEND PATCH_${SLUG}
-							&& git am "${PATCHES_DIR}/${DIR}/${patch_file}")
-					else()
-						list(APPEND PATCH_${SLUG}
-							&& git am "${PATCHES_DIR}/${patch_file}")
-					endif()
-				endforeach()
-
-				list(APPEND PATCH_${SLUG}
-					&& git rebase --committer-date-is-author-date "${REPOSITORY_TAG_${SLUG}}")
-			else()
-				set(PATCH_${SLUG} echo)
-			endif()
-
 			ExternalProject_Add("${REPOSITORY_DIR_${SLUG}}-shared-repository"
 				SOURCE_DIR "${DIR}"
 				GIT_REPOSITORY "${GIT_REPOSITORY_${SLUG}}"
