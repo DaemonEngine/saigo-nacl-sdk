@@ -24,6 +24,13 @@ macro(ListToString NAME)
 	list(JOIN ${NAME} " " ${NAME}_STRING)
 endmacro()
 
+macro(PrefixList PREFIX INLIST OUTLIST)
+	set(${OUTLIST})
+	foreach(s IN LISTS ${INLIST})
+		list(APPEND ${OUTLIST} "${PREFIX}${s}")
+	endforeach()
+endmacro()
+
 function(GetSlugFromTarget NAME SLUG_NAME)
 	string(TOUPPER "${NAME}" SLUG)
 	string(REPLACE "-" "_" SLUG "${SLUG}")
@@ -269,83 +276,13 @@ function(AddBinaryAliases targetName toolNames systemName archNames)
 	endforeach()
 endfunction()
 
-function(AddDirectoryBinaryAliases targetName toolNames systemName primaryArchName)
-	set(aliasesName ${targetName}-directory-binary-aliases)
-	add_custom_target(${aliasesName} ALL)
-	add_dependencies(${targetName} ${aliasesName})
-	add_dependencies(${aliasesName} ${targetName}-binaries)
-
-	set(referenceName "${primaryArchName}-${systemName}")
-
-	foreach(toolName ${toolNames})
-		set(toolDirPath "${CMAKE_INSTALL_PREFIX}/${referenceName}/bin")
-		set(toolPath "${toolDirPath}/${toolName}${CMAKE_EXECUTABLE_SUFFIX}")
-		set(referencePath "../../bin/${referenceName}-${toolName}${CMAKE_EXECUTABLE_SUFFIX}")
-
-		add_custom_target(${targetName}-${toolName}-alias
-			ALL
-			COMMAND
-				${CMAKE_COMMAND} -E make_directory
-					"${toolDirPath}"
-			COMMAND
-				${CMAKE_COMMAND} -E remove
-					"${toolPath}"
-			COMMAND
-				${CMAKE_COMMAND} -E create_symlink
-					"${referencePath}" "${toolPath}"
-			DEPENDS ${targetName}-binaries
-		)
-
-		add_dependencies(${aliasesName} ${targetName}-${toolName}-alias)
-	endforeach()
-endfunction()
-
-function(AddDirectoryAliases targetName systemName primaryArchName archNames)
-	set(aliasesName ${targetName}-directory-aliases)
-	add_custom_target(${aliasesName} ALL)
-	add_dependencies(${targetName} ${aliasesName})
-	add_dependencies(${aliasesName} ${targetName}-binaries)
-
-	set(referenceName "${primaryArchName}-${systemName}")
-
-	foreach(archName ${archNames})
-		set(aliasDir "${archName}-${systemName}")
-		set(aliasPath "${CMAKE_INSTALL_PREFIX}/${aliasDir}")
-		set(aliasName "${targetName}-${aliasDir}")
-
-		add_custom_target(${aliasName}-directory
-			ALL
-			COMMAND 
-				${CMAKE_COMMAND} -E make_directory
-					"${aliasPath}"
-			DEPENDS ${targetName}-binaries
-		)
-
-		add_dependencies(${aliasesName} ${aliasName}-directory)
-
-		add_custom_target(${aliasName}-lib-directory
-			ALL
-			COMMAND
-				${CMAKE_COMMAND} -E make_directory
-					"${aliasPath}/lib"
-			DEPENDS ${aliasName}-directory
-		)
-
-		add_dependencies(${aliasesName} ${aliasName}-lib-directory)
-
-		add_custom_target(${aliasName}-ldscripts-directory
-			ALL
-			COMMAND
-				${CMAKE_COMMAND} -E remove_directory
-					"${aliasPath}/lib/ldscripts"
-			COMMAND
-				${CMAKE_COMMAND} -E create_symlink
-					"../../${referenceName}/lib/ldscripts" "${aliasPath}/lib/ldscripts"
-			DEPENDS ${aliasName}-lib-directory
-		)
-
-		add_dependencies(${aliasesName} ${aliasName}-ldscripts-directory)
-	endforeach()
+function(AddBinaryAlias linkTarget linkName buildTarget)
+	add_custom_command(
+		TARGET ${buildTarget}
+		PRE_BUILD
+		COMMAND ${CMAKE_COMMAND} -E remove "${linkName}"
+		COMMAND ${CMAKE_COMMAND} -E create_symlink "${linkTarget}" "${linkName}"
+	)
 endfunction()
 
 function(DeleteUselessFiles targetName filePaths)

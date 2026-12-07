@@ -360,15 +360,41 @@ if (BUILD_CLANG)
 endif()
 
 if (BUILD_BINUTILS)
-	foreach(binutilsArchName IN ITEMS "x86" "arm")
-		add_dependencies(binutils binutils-${binutilsArchName})
+	# There is a single bin/nacl-xxx that works for all architectures. No symlinks.
+	# The ones from x86 binaries are used.
+	set(UNIVERSAL_BINUTILS
+		addr2line${CMAKE_EXECUTABLE_SUFFIX}
+		c++filt${CMAKE_EXECUTABLE_SUFFIX}
+		elfedit${CMAKE_EXECUTABLE_SUFFIX}
+		gprof${CMAKE_EXECUTABLE_SUFFIX} # FIXME: this probably doesn't even work at all
+		objcopy${CMAKE_EXECUTABLE_SUFFIX}
+		objdump${CMAKE_EXECUTABLE_SUFFIX}
+		readelf${CMAKE_EXECUTABLE_SUFFIX}
+		size${CMAKE_EXECUTABLE_SUFFIX}
+		strings${CMAKE_EXECUTABLE_SUFFIX}
+	)
+	# x86 version is at bin/nacl-xxx with symlinks at bin/x86_64-nacl-xxx, bin/i686-nacl-xxx
+	# arm version is at bin/arm-nacl-xxx
+	set(ARCH_SPECIFIC_BINUTILS
+		ar${CMAKE_EXECUTABLE_SUFFIX}
+		as${CMAKE_EXECUTABLE_SUFFIX}
+		ld${CMAKE_EXECUTABLE_SUFFIX}
+		nm${CMAKE_EXECUTABLE_SUFFIX}
+		ranlib${CMAKE_EXECUTABLE_SUFFIX}
+		strip${CMAKE_EXECUTABLE_SUFFIX}
+	)
+	# These arch-specific binutils have an extra symlink at x86_64-nacl/bin/xxx or arm-nacl/bin/xxx
+	set(EXTRA_ALIAS_BINUTILS
+		as${CMAKE_EXECUTABLE_SUFFIX}
+		ld${CMAKE_EXECUTABLE_SUFFIX}
+	)
 
-		string(TOUPPER "${binutilsArchName}" binutilsArchSlug)
-
-		if (BUILD_BINUTILS_${binutilsArchSlug})
-			list(APPEND binutilsArchNames "${binutilsArchName}")
-		endif()
-	endforeach()
+	if (BUILD_BINUTILS_X86)
+		list(APPEND binutilsArchNames "x86")
+	endif()
+	if (BUILD_BINUTILS_ARM)
+		list(APPEND binutilsArchNames "arm")
+	endif()
 
 	if (NOT "${binutilsArchNames}" STREQUAL "")
 		list(APPEND BINUTILS_C_FLAGS ${EP_C_FLAGS})
@@ -387,6 +413,7 @@ if (BUILD_BINUTILS)
 	endif()
 
 	foreach(binutilsArchName IN LISTS binutilsArchNames)
+		add_dependencies(binutils "binutils-${binutilsArchName}")
 		string(TOUPPER "${binutilsArchName}" binutilsArchSlug)
 
 		set(binutilsArchName_x86 "x86_64")
@@ -405,16 +432,21 @@ if (BUILD_BINUTILS)
 			)
 		endif()
 
+		set(STAGING_DIR "${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/binutils-${binutilsArchName}-binaries/staging")
 		if ("${binutilsArchName}" STREQUAL "x86")
 			set(INSTALL_TARGET "install-strip")
-			set(POST_INSTALL_COMMAND
-				${CMAKE_COMMAND} -E true
+			set(binaries ${UNIVERSAL_BINUTILS} ${ARCH_SPECIFIC_BINUTILS})
+			PrefixList("${STAGING_DIR}/bin/nacl-" binaries INSTALL_BINARIES)
+			set(EXTRA_INSTALL_COMMAND
+				cmake -E copy_directory
+					"${STAGING_DIR}/x86_64-nacl/lib/ldscripts/"
+					"${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib/ldscripts/"
 			)
 		elseif ("${binutilsArchName}" STREQUAL "arm")
+			PrefixList("${STAGING_DIR}/bin/arm-nacl-" ARCH_SPECIFIC_BINUTILS INSTALL_BINARIES)
 			set(INSTALL_TARGET "install")
-			set(POST_INSTALL_COMMAND
-				"${TRIPLE_STRIP}"
-					"${CMAKE_INSTALL_PREFIX}/bin/${binutilsPrimaryTarget}-as${CMAKE_EXECUTABLE_SUFFIX}"
+			set(EXTRA_INSTALL_COMMAND
+				"${TRIPLE_STRIP}" ${INSTALL_BINARIES}
 			)
 		endif()
 
@@ -436,156 +468,51 @@ if (BUILD_BINUTILS)
 			INSTALL_COMMAND
 				$(MAKE)
 					${BINUTILS_ENV}
-					"DESTDIR=${CMAKE_INSTALL_PREFIX}"
-					"${INSTALL_TARGET}"
-				&& ${POST_INSTALL_COMMAND}
+					"DESTDIR=${CMAKE_CURRENT_BINARY_DIR}/ExternalProjects/Build/binutils-${binutilsArchName}-binaries/staging"
+					${INSTALL_TARGET}
+				&& cmake -E make_directory "${CMAKE_INSTALL_PREFIX}/bin/"
+				&& ${EXTRA_INSTALL_COMMAND}
+				&& cmake -E copy ${INSTALL_BINARIES} "${CMAKE_INSTALL_PREFIX}/bin"
 		)
-
-		add_dependencies(binutils-${binutilsArchName} binutils-${binutilsArchName}-binaries)
-		add_dependencies(binutils binutils-${binutilsArchName})
-
-		if ("${binutilsArchName}" STREQUAL "x86")
-			set(binutilsToolNames
-				"ar"
-				"nm"
-				"ranlib"
-				"strip"
-			)
-
-			AddBinaryAliases(binutils-${binutilsArchName}
-				"${binutilsToolNames}"
-				"${SAIGO_SYSTEM_NAME}"
-				"${SAIGO_ARCH_NAMES}"
-			)
-
-			# Make sure those aliases for executables from binutils-x86
-			# never replace the executables from binutils-arm.
-			add_custom_target(binutils-${binutilsArchName}-x86-binaries)
-			add_dependencies(binutils-${binutilsArchName}-x86-binaries binutils-${binutilsArchName}-binaries)
-			add_custom_target(binutils-${binutilsArchName}-x86)
-			add_dependencies(binutils-${binutilsArchName}-x86 binutils-${binutilsArchName}-x86-binaries)
-
-			set(binutilsX86OnlyToolNames
-				"ld"
-				"as"
-			)
-
-			AddBinaryAliases(binutils-${binutilsArchName}-x86
-				"${binutilsX86OnlyToolNames}"
-				"${SAIGO_SYSTEM_NAME}"
-				"${binutilsPrimaryArchName};i686"
-			)
-		endif()
-
-		set(binutilsDirectoryToolNames
-			"ld"
-			"as"
+		add_custom_target(binutils-${binutilsArchName}-aliases
+			DEPENDS binutils-${binutilsArchName}-alias-directories
 		)
-
-		AddDirectoryBinaryAliases(binutils-${binutilsArchName}
-			"${binutilsDirectoryToolNames}"
-			"${SAIGO_SYSTEM_NAME}"
-			"${binutilsPrimaryArchName}"
-		)
-
-		if ("${binutilsArchName}" STREQUAL "arm")
-			AddDirectoryAliases(binutils-${binutilsArchName}
-				"${SAIGO_SYSTEM_NAME}"
-				"${SAIGO_PRIMARY_ARCH_NAME}"
-				"${binutilsPrimaryArchName}"
-			)
-		endif()
-
-		if ("${binutilsArchName}" STREQUAL "x86")
-			set(BINUTILS_TARGET_PREFIX "${CMAKE_INSTALL_PREFIX}/${binutilsPrimaryTarget}")
-
-			add_custom_target(binutils-${binutilsArchName}-lib64-alias
-				ALL
-				COMMAND
-					${CMAKE_COMMAND} -E make_directory
-						"${BINUTILS_TARGET_PREFIX}"
-				COMMAND
-					${CMAKE_COMMAND} -E remove_directory
-						"${BINUTILS_TARGET_PREFIX}/lib64"
-				COMMAND
-					${CMAKE_COMMAND} -E create_symlink
-						lib "${BINUTILS_TARGET_PREFIX}/lib64"
-				DEPENDS binutils-${binutilsArchName}-binaries
-			)
-
-			add_dependencies(binutils-${binutilsArchName}-aliases binutils-${binutilsArchName}-lib64-alias)
-		endif()
-
-		set(binutilsDeleteTargetPrefix_x86 "${SAIGO_SYSTEM_NAME}")
-		set(binutilsDeleteTargetPrefix_arm "${binutilsPrimaryTarget}")
-
-		set(binutilsDeleteTargetPrefix "${binutilsDeleteTargetPrefix_${binutilsArchName}}")
-
-		set(binutilsUselessFiles
-			# This is the same as ld, just there for -fuse-ld=* to not use the default
-			# linker but bfd is already the default and the only option so no one
-			# has any reason to set -fuse-ld=bfd to switch from bfd to bfd.
-			"bin/${binutilsDeleteTargetPrefix}-ld.bfd${CMAKE_EXECUTABLE_SUFFIX}"
-		)
-
-		if ("${binutilsArchName}" STREQUAL "arm")
-			list(APPEND binutilsUselessFiles
-				"bin/${binutilsDeleteTargetPrefix}-addr2line${CMAKE_EXECUTABLE_SUFFIX}"
-				"bin/${binutilsDeleteTargetPrefix}-c++filt${CMAKE_EXECUTABLE_SUFFIX}"
-				"bin/${binutilsDeleteTargetPrefix}-elfedit${CMAKE_EXECUTABLE_SUFFIX}"
-				"bin/${binutilsDeleteTargetPrefix}-gprof${CMAKE_EXECUTABLE_SUFFIX}"
-				"bin/${binutilsDeleteTargetPrefix}-objcopy${CMAKE_EXECUTABLE_SUFFIX}"
-				"bin/${binutilsDeleteTargetPrefix}-objdump${CMAKE_EXECUTABLE_SUFFIX}"
-				"bin/${binutilsDeleteTargetPrefix}-readelf${CMAKE_EXECUTABLE_SUFFIX}"
-				"bin/${binutilsDeleteTargetPrefix}-size${CMAKE_EXECUTABLE_SUFFIX}"
-				"bin/${binutilsDeleteTargetPrefix}-strings${CMAKE_EXECUTABLE_SUFFIX}"
-			)
-		endif()
-
-		list(APPEND binutilsUselessFiles
-			"share/info/as.info"
-			"share/info/bfd.info"
-			"share/info/binutils.info"
-			"share/info/configure.info"
-			"share/info/dir"
-			"share/info/gprof.info"
-			"share/info/ld.info"
-			"share/info/standards.info"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-addr2line.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-ar.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-as.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-c++filt.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-dlltool.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-elfedit.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-gprof.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-ld.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-nlmconv.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-nm.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-objcopy.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-objdump.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-ranlib.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-readelf.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-size.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-strings.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-strip.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-windmc.1"
-			"share/man/man1/${binutilsDeleteTargetPrefix}-windres.1"
-			"${binutilsPrimaryTarget}/bin/ar${CMAKE_EXECUTABLE_SUFFIX}"
-			"${binutilsPrimaryTarget}/bin/ld.bfd${CMAKE_EXECUTABLE_SUFFIX}"
-			"${binutilsPrimaryTarget}/bin/nm${CMAKE_EXECUTABLE_SUFFIX}"
-			"${binutilsPrimaryTarget}/bin/objcopy${CMAKE_EXECUTABLE_SUFFIX}"
-			"${binutilsPrimaryTarget}/bin/objdump${CMAKE_EXECUTABLE_SUFFIX}"
-			"${binutilsPrimaryTarget}/bin/ranlib${CMAKE_EXECUTABLE_SUFFIX}"
-			"${binutilsPrimaryTarget}/bin/strip${CMAKE_EXECUTABLE_SUFFIX}"
-		)
-
-		DeleteUselessFiles(binutils-${binutilsArchName} "${binutilsUselessFiles}")
+		add_dependencies(binutils-${binutilsArchName} binutils-${binutilsArchName}-aliases)
 	endforeach()
 
-	if (BUILD_BINUTILS_X86 AND BUILD_BINUTILS_ARM)
-		# Make sure aliases for the reusable executables from binutils-x86
-		# replace the executables from binutils-arm.
-		add_dependencies(binutils-x86-aliases binutils-arm-binaries)
+	if (BUILD_BINUTILS_X86)
+		add_custom_target(binutils-x86-alias-directories
+			COMMAND cmake -E make_directory "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/bin/"
+			COMMAND cmake -E create_symlink "lib" "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/lib64"
+			DEPENDS binutils-x86-binaries
+		)
+		foreach(binutil IN LISTS ARCH_SPECIFIC_BINUTILS)
+			AddBinaryAlias("nacl-${binutil}"
+			               "${CMAKE_INSTALL_PREFIX}/bin/x86_64-nacl-${binutil}"
+			binutils-x86-aliases)
+			AddBinaryAlias("nacl-${binutil}"
+			               "${CMAKE_INSTALL_PREFIX}/bin/i686-nacl-${binutil}"
+			               binutils-x86-aliases)
+		endforeach()
+		foreach(binutil IN LISTS EXTRA_ALIAS_BINUTILS)
+			AddBinaryAlias("../../bin/x86_64-nacl-${binutil}"
+			               "${CMAKE_INSTALL_PREFIX}/x86_64-nacl/bin/${binutil}"
+			               binutils-x86-aliases)
+		endforeach()
+	endif()
+
+	if (BUILD_BINUTILS_ARM)
+		add_custom_target(binutils-arm-alias-directories
+			COMMAND cmake -E make_directory "${CMAKE_INSTALL_PREFIX}/arm-nacl/bin/"
+			COMMAND cmake -E make_directory "${CMAKE_INSTALL_PREFIX}/arm-nacl/lib/"
+			COMMAND cmake -E create_symlink "../../x86_64-nacl/lib/ldscripts" "${CMAKE_INSTALL_PREFIX}/arm-nacl/lib/ldscripts"
+			DEPENDS binutils-arm-binaries
+		)
+		foreach(binutil IN LISTS EXTRA_ALIAS_BINUTILS)
+			AddBinaryAlias("../../bin/arm-nacl-${binutil}"
+			               "${CMAKE_INSTALL_PREFIX}/arm-nacl/bin/${binutil}"
+			               binutils-arm-aliases)
+		endforeach()
 	endif()
 endif()
 
