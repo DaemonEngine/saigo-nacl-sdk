@@ -55,34 +55,33 @@ macro(AddGitProject NAME DIR URL TAG)
 
 	AddBuildTargetOption("${NAME}")
 
+	set(patch_list "${ARGN}")
+
+	if (patch_list)
+		list(APPEND PATCH_${SLUG}
+			git reset --hard "${REPOSITORY_TAG_${SLUG}}")
+
+		foreach(patch_file IN LISTS patch_list)
+			string(FIND "${patch_file}" "/" POS)
+
+			if (POS EQUAL -1)
+				list(APPEND PATCH_${SLUG}
+					&& git -c user.name=saigo-nacl-sdk -c user.email=saigo-nacl-sdk
+						am --committer-date-is-author-date "${PATCHES_DIR}/${DIR}/${patch_file}")
+			else()
+				list(APPEND PATCH_${SLUG}
+					&& git -c user.name=saigo-nacl-sdk -c user.email=saigo-nacl-sdk
+						am --committer-date-is-author-date "${PATCHES_DIR}/${patch_file}")
+			endif()
+		endforeach()
+	else()
+		set(PATCH_${SLUG} echo)
+	endif()
+
 	if (CLONE_SHARED_REPOSITORIES)
 		option(CLONE_${SLUG} "Clone the ${NAME} repository." ON)
 
 		if (CLONE_${SLUG})
-			set(patch_list "${ARGN}")
-
-			if (patch_list)
-				list(APPEND PATCH_${SLUG}
-					git reset --hard "${REPOSITORY_TAG_${SLUG}}")
-
-				foreach(patch_file IN LISTS patch_list)
-					string(FIND "${patch_file}" "/" POS)
-
-					if (POS EQUAL -1)
-						list(APPEND PATCH_${SLUG}
-							&& git am "${PATCHES_DIR}/${DIR}/${patch_file}")
-					else()
-						list(APPEND PATCH_${SLUG}
-							&& git am "${PATCHES_DIR}/${patch_file}")
-					endif()
-				endforeach()
-
-				list(APPEND PATCH_${SLUG}
-					&& git rebase --committer-date-is-author-date "${REPOSITORY_TAG_${SLUG}}")
-			else()
-				set(PATCH_${SLUG} echo)
-			endif()
-
 			ExternalProject_Add("${REPOSITORY_DIR_${SLUG}}-shared-repository"
 				SOURCE_DIR "${DIR}"
 				GIT_REPOSITORY "${GIT_REPOSITORY_${SLUG}}"
@@ -93,9 +92,7 @@ macro(AddGitProject NAME DIR URL TAG)
 				INSTALL_COMMAND echo
 			)
 		endif()
-	endif()
-
-	if (SHARED_REPOSITORIES_DIR)
+	elseif (SHARED_REPOSITORIES_DIR)
 		set(SOURCE_DIR_${SLUG} "${SHARED_REPOSITORIES_DIR}/${DIR}")
 
 		set(EP_OPTIONS_${SLUG}
@@ -106,11 +103,32 @@ macro(AddGitProject NAME DIR URL TAG)
 		set(SOURCE_DIR_${SLUG} "${CMAKE_BINARY_DIR}/${EP_SOURCE_DIR_${SLUG}}")
 		set(REPOSITORY_${SLUG} "${GIT_REPOSITORY_${SLUG}}")
 
+		if (${BUILD_${SLUG}})
+			# Project to just check out the code and patch it because CMake's implementation sucks.
+			# An external project *build* step has the desired semantics that success
+			# is cached until you change the instructions. Unlike the update step
+			# that either runs every time, or (if you set UPDATE_DISCONNECTED) refuses
+			# to fetch changes.
+			# If you need to force a resync, rm -r ExternalProjects/Stamp/${NAME}-sync
+			ExternalProject_Add(${NAME}-sync
+				DOWNLOAD_COMMAND echo
+				BINARY_DIR "${EP_SOURCE_DIR_${SLUG}}"
+				CONFIGURE_COMMAND echo
+				INSTALL_COMMAND echo
+				BUILD_COMMAND
+					# Avoid cloning full history but keep last 20 commits for a bit of context
+					sh -c "test -e .git || git clone --depth 20 -- '${GIT_REPOSITORY_${SLUG}}' ."
+					&& sh -c "git rev-parse --verify --quiet -- '${TAG}' || git fetch origin -- '${TAG}'"
+					# Checkout or patch should fail if there are conflicting uncommitted changes.
+					&& git checkout "${TAG}"
+					&& ${PATCH_${SLUG}}
+			)
+		endif()
+
 		set(EP_OPTIONS_${SLUG}
 			SOURCE_DIR "${EP_SOURCE_DIR_${SLUG}}"
-			GIT_REPOSITORY "${REPOSITORY_${SLUG}}"
-			GIT_TAG "${REPOSITORY_TAG_${SLUG}}"
-			PATCH_COMMAND "${PATCH_${SLUG}}"
+			DOWNLOAD_COMMAND echo
+			DEPENDS ${NAME}-sync
 		)
 	endif()
 endmacro()
@@ -160,7 +178,7 @@ macro(AddTarProject PARENT_NAME NAME SUBDIR URL)
 		)
 	else()
 		set(EP_SOURCE_DIR_${TARGET_SLUG} ${EXTERNAL_PROJECT_SOURCES_DIR}/${DIR})
-		set(SOURCE_DIR_${TARGET_SLUG} "${CMAKE_BINARY_DIR}/${EP_SOURCE_DIR_${SLUG}}")
+		set(SOURCE_DIR_${TARGET_SLUG} "${CMAKE_BINARY_DIR}/${EP_SOURCE_DIR_${TARGET_SLUG}}")
 
 		set(EP_OPTIONS_${TARGET_SLUG}
 			SOURCE_DIR "${EP_SOURCE_DIR_${TARGET_SLUG}}"
