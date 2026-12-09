@@ -66,15 +66,14 @@ macro(AddGitProject NAME DIR URL TAG)
 
 			if (POS EQUAL -1)
 				list(APPEND PATCH_${SLUG}
-					&& git am "${PATCHES_DIR}/${DIR}/${patch_file}")
+					&& git -c user.name=saigo-nacl-sdk -c user.email=saigo-nacl-sdk
+						am --committer-date-is-author-date "${PATCHES_DIR}/${DIR}/${patch_file}")
 			else()
 				list(APPEND PATCH_${SLUG}
-					&& git am "${PATCHES_DIR}/${patch_file}")
+					&& git -c user.name=saigo-nacl-sdk -c user.email=saigo-nacl-sdk
+						am --committer-date-is-author-date "${PATCHES_DIR}/${patch_file}")
 			endif()
 		endforeach()
-
-		list(APPEND PATCH_${SLUG}
-			&& git rebase --committer-date-is-author-date "${REPOSITORY_TAG_${SLUG}}")
 	else()
 		set(PATCH_${SLUG} echo)
 	endif()
